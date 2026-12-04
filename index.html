@@ -78,6 +78,18 @@
 <section id="tab-map">
   <div id="map"></div>
   <div class="card"><h3>📍 スポット一覧</h3><div id="spotList"></div></div>
+  <div class="card">
+    <h3>💡 新スポットを提案する</h3>
+    <p class="small">地元の人しか知らない穴場も大歓迎。内容を精査して承認されると、新スポットとしてマップに追加され、<b style="color:#ffd76a">特別ポイント +300pt</b> が進呈されます。</p>
+    <input id="propName" placeholder="スポット名（例: ○○展望台）">
+    <div class="row">
+      <select id="propPref"></select>
+      <select id="propType"><option value="夜景">夜景</option><option value="景観">景観</option></select>
+    </div>
+    <input id="propDesc" placeholder="おすすめポイント・地元情報（例: 駐車場あり、冬がきれい）">
+    <p style="margin-top:8px"><button class="btn" onclick="submitProposal()">提案を送る（審査へ）</button></p>
+  </div>
+  <div class="card"><h3>📝 提案の審査状況</h3><div id="propList"><p class="small">まだ提案がありません。</p></div></div>
 </section>
 
 <section id="tab-post">
@@ -129,8 +141,62 @@ const SPOTS = [
   {name:"筑波山", area:"茨城", lat:36.225, lng:140.107, type:"夜景"},
   {name:"かみね公園", area:"日立", lat:36.610, lng:140.658, type:"景観"},
   {name:"藻岩山", area:"札幌", lat:43.022, lng:141.322, type:"夜景"},
-  {name:"清水寺", area:"京都", lat:34.994, lng:135.785, type:"景観"}
+  {name:"清水寺", area:"京都", lat:34.994, lng:135.785, type:"景観"},
+  {name:"函館山", area:"函館", lat:41.759, lng:140.704, type:"夜景"},
+  {name:"天狗山", area:"小樽", lat:43.176, lng:140.976, type:"夜景"},
+  {name:"JRタワー展望室T38", area:"札幌", lat:43.068, lng:141.351, type:"夜景"},
+  {name:"アスパム展望台", area:"青森", lat:40.830, lng:140.734, type:"夜景"},
+  {name:"ポートタワーセリオン", area:"秋田", lat:39.749, lng:140.064, type:"夜景"},
+  {name:"岩山公園", area:"盛岡", lat:39.691, lng:141.157, type:"夜景"},
+  {name:"東京スカイツリー", area:"東京", lat:35.710, lng:139.811, type:"夜景"},
+  {name:"東京タワー", area:"東京", lat:35.659, lng:139.745, type:"夜景"},
+  {name:"横浜マリンタワー", area:"横浜", lat:35.444, lng:139.651, type:"夜景"},
+  {name:"コスモワールド大観覧車", area:"横浜", lat:35.455, lng:139.637, type:"夜景"},
+  {name:"千葉ポートタワー", area:"千葉", lat:35.600, lng:140.096, type:"夜景"},
+  {name:"美の山公園", area:"秩父", lat:36.055, lng:139.124, type:"夜景"},
+  {name:"赤城山", area:"群馬", lat:36.556, lng:139.199, type:"景観"},
+  {name:"テレビ塔・オアシス21", area:"名古屋", lat:35.172, lng:136.908, type:"夜景"},
+  {name:"スカイプロムナード", area:"名古屋", lat:35.170, lng:136.885, type:"夜景"},
+  {name:"日本平", area:"静岡", lat:34.985, lng:138.466, type:"景観"},
+  {name:"富士山五合目", area:"山梨", lat:35.395, lng:138.733, type:"景観"},
+  {name:"卯辰山公園", area:"金沢", lat:36.573, lng:136.682, type:"夜景"},
+  {name:"環水公園", area:"富山", lat:36.709, lng:137.214, type:"夜景"},
+  {name:"足羽山", area:"福井", lat:36.056, lng:136.213, type:"夜景"},
+  {name:"姨捨の棚田", area:"長野", lat:36.503, lng:138.093, type:"景観"},
+  {name:"松本城", area:"松本", lat:36.238, lng:137.969, type:"夜景"},
+  {name:"あべのハルカス", area:"大阪", lat:34.646, lng:135.513, type:"夜景"},
+  {name:"梅田スカイビル空中庭園", area:"大阪", lat:34.705, lng:135.490, type:"夜景"},
+  {name:"摩耶山 掬星台", area:"神戸", lat:34.716, lng:135.206, type:"夜景"},
+  {name:"六甲山天覧台", area:"神戸", lat:34.760, lng:135.237, type:"夜景"},
+  {name:"将軍塚青龍殿", area:"京都", lat:34.995, lng:135.788, type:"夜景"},
+  {name:"若草山", area:"奈良", lat:34.688, lng:135.854, type:"夜景"},
+  {name:"マリーナシティ", area:"和歌山", lat:34.155, lng:135.178, type:"夜景"},
+  {name:"比叡山", area:"滋賀", lat:35.067, lng:135.831, type:"景観"},
+  {name:"黄金山", area:"広島", lat:34.376, lng:132.482, type:"夜景"},
+  {name:"宮島", area:"広島", lat:34.298, lng:132.319, type:"景観"},
+  {name:"岡山城・後楽園", area:"岡山", lat:34.667, lng:133.936, type:"夜景"},
+  {name:"弓ヶ浜", area:"鳥取", lat:35.463, lng:133.284, type:"景観"},
+  {name:"角島大橋", area:"山口", lat:34.353, lng:130.874, type:"景観"},
+  {name:"松江城", area:"島根", lat:35.475, lng:133.051, type:"夜景"},
+  {name:"サンポート高松", area:"高松", lat:34.351, lng:134.047, type:"夜景"},
+  {name:"松山城", area:"松山", lat:33.845, lng:132.765, type:"夜景"},
+  {name:"五台山", area:"高知", lat:33.543, lng:133.576, type:"夜景"},
+  {name:"眉山", area:"徳島", lat:34.067, lng:134.543, type:"夜景"},
+  {name:"福岡タワー", area:"福岡", lat:33.593, lng:130.351, type:"夜景"},
+  {name:"門司港レトロ", area:"北九州", lat:33.947, lng:130.964, type:"夜景"},
+  {name:"皿倉山", area:"北九州", lat:33.846, lng:130.797, type:"夜景"},
+  {name:"稲佐山", area:"長崎", lat:32.754, lng:129.849, type:"夜景"},
+  {name:"花岡山", area:"熊本", lat:32.797, lng:130.684, type:"夜景"},
+  {name:"湯けむり展望台", area:"別府", lat:33.279, lng:131.501, type:"夜景"},
+  {name:"唐津城", area:"佐賀", lat:33.454, lng:129.978, type:"夜景"},
+  {name:"青島", area:"宮崎", lat:31.802, lng:131.476, type:"景観"},
+  {name:"城山公園", area:"鹿児島", lat:31.596, lng:130.550, type:"夜景"},
+  {name:"首里城", area:"沖縄", lat:26.217, lng:127.719, type:"景観"},
+  {name:"瀬長島ウミカジテラス", area:"沖縄", lat:26.175, lng:127.645, type:"景観"}
 ];
+// 都道府県庁所在地のおおよその位置（提案スポットのピン目安用）
+const PREF = {"北海道":[43.06,141.35],"青森":[40.82,140.74],"秋田":[39.72,140.10],"岩手":[39.70,141.15],"宮城":[38.27,140.87],"山形":[38.24,140.36],"福島":[37.75,140.47],"東京":[35.69,139.69],"神奈川":[35.45,139.64],"千葉":[35.61,140.12],"埼玉":[35.86,139.65],"群馬":[36.39,139.06],"栃木":[36.57,139.88],"茨城":[36.34,140.45],"愛知":[35.18,136.91],"静岡":[34.98,138.38],"山梨":[35.66,138.57],"長野":[36.65,138.18],"新潟":[37.92,139.06],"富山":[36.70,137.21],"石川":[36.59,136.63],"福井":[36.07,136.22],"岐阜":[35.39,136.72],"三重":[34.73,136.51],"大阪":[34.69,135.50],"兵庫":[34.69,135.18],"京都":[35.02,135.76],"奈良":[34.69,135.83],"和歌山":[34.23,135.17],"滋賀":[35.02,135.85],"広島":[34.40,132.46],"岡山":[34.66,133.92],"鳥取":[35.50,134.24],"島根":[35.47,133.05],"山口":[34.19,131.47],"香川":[34.34,134.04],"愛媛":[33.84,132.77],"高知":[33.56,133.53],"徳島":[34.07,134.56],"福岡":[33.61,130.42],"佐賀":[33.25,130.30],"長崎":[32.75,129.87],"熊本":[32.79,130.74],"大分":[33.24,131.61],"宮崎":[31.91,131.42],"鹿児島":[31.59,130.56],"沖縄":[26.21,127.68]};
+function ALL(){ return SPOTS.concat(S.customSpots || []); }
 const ITEMS = [
   {id:"floral", name:"花柄キャミワンピ＋白カーデ", price:200, img:"outfit-floral.webp"},
   {id:"denim", name:"デニムジャケット＋プリーツミニ", price:250, img:"outfit-denim.webp"},
@@ -156,14 +222,17 @@ const MISSIONS = [
 ];
 let S = JSON.parse(localStorage.getItem("nt_state") || "null") || {
   pt: 0, visited: [], photoCount: 0, trainKm: 0, carKm: 0,
-  owned: [], wearing: null, claimed: [], lastBonus: "", gallery: []
+  owned: [], wearing: null, claimed: [], lastBonus: "", gallery: [],
+  customSpots: [], proposals: []
 };
+S.customSpots = S.customSpots || [];
+S.proposals = S.proposals || [];
 function save(){ localStorage.setItem("nt_state", JSON.stringify(S)); render(); }
 function metric(m){ return m==="visited" ? S.visited.length : m==="photos" ? S.photoCount : m==="trainKm" ? S.trainKm : S.carKm; }
 function render(){
   document.getElementById("pt").textContent = S.pt;
   document.getElementById("visited").textContent = S.visited.length;
-  document.getElementById("total").textContent = SPOTS.length;
+  document.getElementById("total").textContent = ALL().length;
   document.getElementById("photos").textContent = S.photoCount;
   const today = new Date().toDateString();
   document.getElementById("bonusBtn").disabled = (S.lastBonus === today);
@@ -174,12 +243,22 @@ function render(){
     return `<div class="mission"><div style="flex:1">${m.name}（報酬 ${m.reward}pt）<div class="bar"><i style="width:${v/m.goal*100}%"></i></div><span class="small">${v} / ${m.goal}</span></div>` +
       (claimed ? `<span class="tag done">達成済</span>` : `<button class="btn" ${done?"":"disabled"} onclick="claim('${m.id}')">受け取る</button>`) + `</div>`;
   }).join("");
-  document.getElementById("spotList").innerHTML = SPOTS.map((s,i)=>{
+  document.getElementById("spotList").innerHTML = ALL().map((s,i)=>{
     const done = S.visited.includes(i);
-    return `<div class="spot"><div><b>${s.name}</b><br><span class="small">${s.area}・${s.type}</span></div>` +
+    return `<div class="spot"><div><b>${s.name}</b>${s.custom ? ' <span class="tag">みんなの提案</span>' : ''}<br><span class="small">${s.area}・${s.type}</span></div>` +
       (done ? `<span class="tag done">訪問済 ✓</span>` : `<button class="btn sub" onclick="visit(${i})">行った！ +20pt</button>`) + `</div>`;
   }).join("");
-  document.getElementById("postSpot").innerHTML = SPOTS.map((s,i)=>`<option value="${i}">${s.name}</option>`).join("");
+  document.getElementById("postSpot").innerHTML = ALL().map((s,i)=>`<option value="${i}">${s.name}</option>`).join("");
+  document.getElementById("propList").innerHTML = S.proposals.length ? S.proposals.map((p,i)=>{
+    const st = p.status === "approved" ? `<span class="tag done">承認済み +300pt</span>` : p.status === "rejected" ? `<span class="tag">見送り</span>` : `<span class="tag">審査中</span>`;
+    return `<div class="spot"><div><b>${p.name}</b>（${p.pref}・${p.type}）<br><span class="small">${p.desc || ""}</span></div><div>${st}` +
+      (p.status === "pending" ? `<br><button class="btn sub" style="margin-top:6px" onclick="approveProposal(${i})">審査：承認する</button> <button class="btn sub" style="margin-top:6px" onclick="rejectProposal(${i})">見送る</button>` : "") + `</div></div>`;
+  }).join("") : `<p class="small">まだ提案がありません。</p>`;
+  if (window._map && window._markers && window._markers.length !== ALL().length) {
+    window._markers.forEach(mk => window._map.removeLayer(mk));
+    window._markers = ALL().map((s,i)=> L.circleMarker([s.lat, s.lng], {radius: 8, color:"#39406e", fillColor:"#ffd76a", fillOpacity: .9})
+      .addTo(window._map).bindPopup(`<b>${s.name}</b><br>${s.area}・${s.type}`));
+  }
   document.getElementById("shopGrid").innerHTML = ITEMS.map(it=>{
     const own = S.owned.includes(it.id);
     return `<div class="item card" style="margin:0"><img src="${it.img}"><p style="margin-top:6px">${it.name}</p>` +
@@ -247,11 +326,11 @@ function postPhoto(){
   reader.onload = () => {
     const score = 60 + Math.floor(Math.random() * 41);
     const charImg = S.wearing ? ITEMS.find(i=>i.id===S.wearing).img : "hero.webp";
-    const thanks = THANKS[Math.floor(Math.random() * THANKS.length)](SPOTS[idx].name);
+    const thanks = THANKS[Math.floor(Math.random() * THANKS.length)](ALL()[idx].name);
     composite(reader.result, charImg, (merged) => {
       S.pt += score; S.photoCount++;
       if (!S.visited.includes(idx)) S.visited.push(idx);
-      S.gallery.unshift({img: merged, spot: SPOTS[idx].name, score});
+      S.gallery.unshift({img: merged, spot: ALL()[idx].name, score});
       save();
       document.getElementById("postResult").innerHTML =
         `<p style="margin-top:10px">採点結果：<span class="score">${score}点</span> → ${score}pt ゲット！</p>` +
@@ -269,12 +348,42 @@ function show(t){
   if (t === "map" && !window._map) {
     window._map = L.map("map").setView([37.9, 140.2], 6);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution: "© OpenStreetMap"}).addTo(window._map);
-    window._markers = SPOTS.map((s,i)=> L.circleMarker([s.lat, s.lng], {radius: 8, color:"#39406e", fillColor:"#ffd76a", fillOpacity: .9})
+    window._markers = ALL().map((s,i)=> L.circleMarker([s.lat, s.lng], {radius: 8, color:"#39406e", fillColor:"#ffd76a", fillOpacity: .9})
       .addTo(window._map).bindPopup(`<b>${s.name}</b><br>${s.area}・${s.type}`).on("click", ()=>{}));
     render();
   }
   if (t === "map" && window._map) setTimeout(()=>window._map.invalidateSize(), 100);
 }
+function submitProposal(){
+  const name = document.getElementById("propName").value.trim();
+  const pref = document.getElementById("propPref").value;
+  const type = document.getElementById("propType").value;
+  const desc = document.getElementById("propDesc").value.trim();
+  if (!name) { alert("スポット名を入れてください"); return; }
+  S.proposals.unshift({name, pref, type, desc, status: "pending"});
+  document.getElementById("propName").value = "";
+  document.getElementById("propDesc").value = "";
+  save();
+  alert("提案を受け付けました。審査のうえ、承認されると +300pt です。");
+}
+function approveProposal(i){
+  const p = S.proposals[i];
+  if (!p || p.status !== "pending") return;
+  p.status = "approved";
+  const base = PREF[p.pref] || [37.75, 140.47];
+  const jitter = () => (Math.random() - 0.5) * 0.15;
+  S.customSpots.push({name: p.name, area: p.pref, lat: base[0] + jitter(), lng: base[1] + jitter(), type: p.type, custom: true});
+  S.pt += 300;
+  save();
+  alert(`「${p.name}」が承認され、新スポットに追加されました！ 特別ポイント +300pt`);
+}
+function rejectProposal(i){
+  const p = S.proposals[i];
+  if (!p || p.status !== "pending") return;
+  p.status = "rejected";
+  save();
+}
+document.getElementById("propPref").innerHTML = Object.keys(PREF).map(k=>`<option value="${k}">${k}</option>`).join("");
 render();
 </script>
 </body>
