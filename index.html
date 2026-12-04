@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>夜景トラベル 〜彼女と全国を旅する〜</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; background: #0d1021; color: #eef; padding-bottom: 70px; }
+  header { background: linear-gradient(135deg,#1b2350,#3a2a6b); padding: 14px 16px; position: sticky; top: 0; z-index: 1000; }
+  header h1 { font-size: 18px; }
+  .status { display: flex; gap: 14px; margin-top: 6px; font-size: 14px; }
+  .status b { color: #ffd76a; font-size: 17px; }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; background: #161a38; display: flex; z-index: 1000; border-top: 1px solid #333a6e; }
+  nav button { flex: 1; background: none; border: none; color: #aab; padding: 10px 0 12px; font-size: 12px; cursor: pointer; }
+  nav button.on { color: #ffd76a; }
+  nav button span { display: block; font-size: 20px; }
+  section { display: none; padding: 14px; max-width: 720px; margin: 0 auto; }
+  section.on { display: block; }
+  #map { height: 52vh; border-radius: 12px; }
+  .card { background: #1a1f42; border-radius: 12px; padding: 14px; margin: 12px 0; }
+  .card h3 { font-size: 15px; margin-bottom: 8px; }
+  .btn { background: #ffd76a; color: #221; border: none; border-radius: 8px; padding: 9px 14px; font-weight: bold; cursor: pointer; font-size: 14px; }
+  .btn:disabled { background: #555a7a; color: #99a; }
+  .btn.sub { background: #39406e; color: #eef; }
+  input, select { padding: 9px; border-radius: 8px; border: 1px solid #39406e; background: #12162f; color: #eef; font-size: 14px; width: 100%; margin: 6px 0; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .spot { padding: 10px 0; border-bottom: 1px solid #2a3060; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .spot:last-child { border-bottom: none; }
+  .tag { font-size: 11px; background: #39406e; border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+  .tag.done { background: #2e7d4f; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .item img { width: 100%; border-radius: 10px; aspect-ratio: 9/13; object-fit: cover; }
+  .item .price { color: #ffd76a; font-weight: bold; }
+  .hero { width: 100%; border-radius: 12px; }
+  .mission { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #2a3060; }
+  .mission:last-child { border-bottom: none; }
+  .bar { background: #12162f; height: 8px; border-radius: 4px; margin-top: 5px; }
+  .bar i { display: block; height: 100%; background: #ffd76a; border-radius: 4px; }
+  .photo { width: 100%; border-radius: 10px; margin-top: 8px; }
+  .small { font-size: 12px; color: #99a; }
+  .score { font-size: 26px; color: #ffd76a; font-weight: bold; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌃 夜景トラベル 〜彼女と全国を旅する〜</h1>
+  <div class="status">
+    <div>ポイント <b id="pt">0</b> pt</div>
+    <div>訪問 <b id="visited">0</b> / <span id="total">0</span> か所</div>
+    <div>写真 <b id="photos">0</b> 枚</div>
+  </div>
+</header>
+
+<section id="tab-home" class="on">
+  <img class="hero" id="heroImg" src="hero.webp" alt="旅する彼女">
+  <div class="card">
+    <h3>🎁 デイリーボーナス</h3>
+    <p class="small">1日1回、10pt もらえます。</p>
+    <p style="margin-top:8px"><button class="btn" id="bonusBtn" onclick="claimBonus()">今日のボーナスを受け取る</button></p>
+  </div>
+  <div class="card">
+    <h3>🚃 移動でポイント</h3>
+    <div class="row">
+      <select id="moveType"><option value="train">電車（1km = 2pt）</option><option value="car">車（1km = 1pt）</option></select>
+      <input id="moveKm" type="number" min="1" placeholder="距離 km">
+    </div>
+    <p style="margin-top:8px"><button class="btn" onclick="addMove()">移動を記録する</button></p>
+    <p class="small" id="moveLog"></p>
+  </div>
+  <div class="card">
+    <h3>🎯 ミッション</h3>
+    <div id="missions"></div>
+  </div>
+</section>
+
+<section id="tab-map">
+  <div id="map"></div>
+  <div class="card"><h3>📍 スポット一覧</h3><div id="spotList"></div></div>
+</section>
+
+<section id="tab-post">
+  <div class="card">
+    <h3>📷 写真を投稿して採点</h3>
+    <p class="small">実際に行ったスポットの写真を投稿すると、採点されてポイントがもらえます。</p>
+    <select id="postSpot"></select>
+    <input type="file" id="postFile" accept="image/*">
+    <p style="margin-top:8px"><button class="btn" onclick="postPhoto()">投稿して採点を受ける</button></p>
+    <div id="postResult"></div>
+  </div>
+  <div class="card"><h3>🖼 投稿した写真</h3><div id="gallery"><p class="small">まだありません。</p></div></div>
+</section>
+
+<section id="tab-shop">
+  <div class="card"><h3>👗 ポイントショップ（彼女の服・着せ替え）</h3>
+  <p class="small">貯めたポイントで服が手に入ります。買った服はホーム画面の彼女に着せられます。</p></div>
+  <div class="grid" id="shopGrid"></div>
+  <div class="card"><h3>🧳 クローゼット</h3><div id="closet"><p class="small">まだ服を持っていません。</p></div></div>
+</section>
+
+<nav>
+  <button id="nav-home" class="on" onclick="show('home')"><span>🏠</span>ホーム</button>
+  <button id="nav-map" onclick="show('map')"><span>🗾</span>マップ</button>
+  <button id="nav-post" onclick="show('post')"><span>📷</span>投稿</button>
+  <button id="nav-shop" onclick="show('shop')"><span>👗</span>ショップ</button>
+</nav>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const SPOTS = [
+  {name:"信夫山 第二展望台", area:"福島", lat:37.774, lng:140.461, type:"夜景"},
+  {name:"信夫山 第一展望台", area:"福島", lat:37.770, lng:140.458, type:"夜景"},
+  {name:"花月ハイランドホテル駐車場", area:"福島", lat:37.776, lng:140.356, type:"夜景"},
+  {name:"弁天山公園", area:"福島", lat:37.731, lng:140.502, type:"夜景"},
+  {name:"コラッセふくしま展望ラウンジ", area:"福島", lat:37.754, lng:140.462, type:"夜景"},
+  {name:"ふれあい科学館スペースパーク", area:"郡山", lat:37.398, lng:140.388, type:"夜景"},
+  {name:"背炙山公園", area:"会津若松", lat:37.526, lng:139.915, type:"景観"},
+  {name:"鶴ヶ城ライトアップ", area:"会津若松", lat:37.487, lng:139.929, type:"夜景"},
+  {name:"三崎公園", area:"いわき", lat:36.942, lng:140.987, type:"景観"},
+  {name:"仙台城跡", area:"仙台", lat:38.252, lng:140.856, type:"夜景"},
+  {name:"松島ライトアップ", area:"宮城", lat:38.370, lng:141.062, type:"夜景"},
+  {name:"霞城公園", area:"山形", lat:38.256, lng:140.863, type:"夜景"},
+  {name:"蔵王ロープウェイ", area:"山形", lat:38.169, lng:140.442, type:"景観"},
+  {name:"朱鷺メッセ展望室", area:"新潟", lat:37.926, lng:139.059, type:"夜景"},
+  {name:"弥彦山山頂", area:"新潟", lat:37.714, lng:138.805, type:"夜景"},
+  {name:"太平山", area:"栃木", lat:36.785, lng:139.955, type:"夜景"},
+  {name:"織姫公園", area:"足利", lat:36.331, lng:139.452, type:"夜景"},
+  {name:"筑波山", area:"茨城", lat:36.225, lng:140.107, type:"夜景"},
+  {name:"かみね公園", area:"日立", lat:36.610, lng:140.658, type:"景観"},
+  {name:"藻岩山", area:"札幌", lat:43.022, lng:141.322, type:"夜景"},
+  {name:"清水寺", area:"京都", lat:34.994, lng:135.785, type:"景観"}
+];
+const ITEMS = [
+  {id:"floral", name:"花柄キャミワンピ＋白カーデ", price:200, img:"outfit-floral.webp"},
+  {id:"denim", name:"デニムジャケット＋プリーツミニ", price:250, img:"outfit-denim.webp"},
+  {id:"tweed", name:"ピンクツイードセットアップ", price:400, img:"outfit-tweed.webp"},
+  {id:"black", name:"黒ニットミニワンピ", price:300, img:"outfit-black.webp"},
+  {id:"check", name:"チェックシャツ＋デニムショーパン", price:200, img:"outfit-check.webp"},
+  {id:"vest", name:"ニットベスト＋シャツワンピ", price:250, img:"outfit-vest.webp"},
+  {id:"satin", name:"くすみブルー サテンワンピ", price:450, img:"outfit-satin.webp"},
+  {id:"cargo", name:"Y2Kカーゴパンツ", price:250, img:"outfit-cargo.webp"},
+  {id:"skirt", name:"白ブラウス＋花柄ロングスカート", price:300, img:"outfit-skirt.webp"},
+  {id:"sweat", name:"スウェットセットアップ＋キャップ", price:200, img:"outfit-sweat.webp"},
+  {id:"shein", name:"白モコモコニットワンピ（冬）", price:500, img:"outfit-shein.webp"},
+  {id:"summerknit", name:"半袖サマーニット（夏）", price:300, img:"outfit-summerknit.webp"},
+  {id:"onepiece", name:"夏ワンピース", price:350, img:"outfit-onepiece.webp"},
+  {id:"trench", name:"春トレンチコート", price:400, img:"outfit-trench.webp"}
+];
+const MISSIONS = [
+  {id:"m1", name:"スポットに3か所行く", goal:3, reward:100, metric:"visited"},
+  {id:"m2", name:"写真を5枚投稿する", goal:5, reward:80, metric:"photos"},
+  {id:"m3", name:"電車で合計100km移動する", goal:100, reward:50, metric:"trainKm"},
+  {id:"m4", name:"車で合計200km移動する", goal:200, reward:50, metric:"carKm"},
+  {id:"m5", name:"スポットに10か所行く", goal:10, reward:300, metric:"visited"}
+];
+let S = JSON.parse(localStorage.getItem("nt_state") || "null") || {
+  pt: 0, visited: [], photoCount: 0, trainKm: 0, carKm: 0,
+  owned: [], wearing: null, claimed: [], lastBonus: "", gallery: []
+};
+function save(){ localStorage.setItem("nt_state", JSON.stringify(S)); render(); }
+function metric(m){ return m==="visited" ? S.visited.length : m==="photos" ? S.photoCount : m==="trainKm" ? S.trainKm : S.carKm; }
+function render(){
+  document.getElementById("pt").textContent = S.pt;
+  document.getElementById("visited").textContent = S.visited.length;
+  document.getElementById("total").textContent = SPOTS.length;
+  document.getElementById("photos").textContent = S.photoCount;
+  const today = new Date().toDateString();
+  document.getElementById("bonusBtn").disabled = (S.lastBonus === today);
+  document.getElementById("bonusBtn").textContent = S.lastBonus === today ? "今日は受取済み" : "今日のボーナスを受け取る";
+  document.getElementById("heroImg").src = S.wearing ? ITEMS.find(i=>i.id===S.wearing).img : "hero.webp";
+  document.getElementById("missions").innerHTML = MISSIONS.map(m=>{
+    const v = Math.min(metric(m.metric), m.goal), done = v >= m.goal, claimed = S.claimed.includes(m.id);
+    return `<div class="mission"><div style="flex:1">${m.name}（報酬 ${m.reward}pt）<div class="bar"><i style="width:${v/m.goal*100}%"></i></div><span class="small">${v} / ${m.goal}</span></div>` +
+      (claimed ? `<span class="tag done">達成済</span>` : `<button class="btn" ${done?"":"disabled"} onclick="claim('${m.id}')">受け取る</button>`) + `</div>`;
+  }).join("");
+  document.getElementById("spotList").innerHTML = SPOTS.map((s,i)=>{
+    const done = S.visited.includes(i);
+    return `<div class="spot"><div><b>${s.name}</b><br><span class="small">${s.area}・${s.type}</span></div>` +
+      (done ? `<span class="tag done">訪問済 ✓</span>` : `<button class="btn sub" onclick="visit(${i})">行った！ +20pt</button>`) + `</div>`;
+  }).join("");
+  document.getElementById("postSpot").innerHTML = SPOTS.map((s,i)=>`<option value="${i}">${s.name}</option>`).join("");
+  document.getElementById("shopGrid").innerHTML = ITEMS.map(it=>{
+    const own = S.owned.includes(it.id);
+    return `<div class="item card" style="margin:0"><img src="${it.img}"><p style="margin-top:6px">${it.name}</p>` +
+      (own ? `<span class="tag done">所持中</span>` : `<p class="price">${it.price} pt</p><button class="btn" style="margin-top:6px" onclick="buy('${it.id}')">買う</button>`) + `</div>`;
+  }).join("");
+  document.getElementById("closet").innerHTML = S.owned.length ? S.owned.map(id=>{
+    const it = ITEMS.find(i=>i.id===id);
+    return `<div class="spot"><span>${it.name}</span>` + (S.wearing===id ? `<span class="tag done">着用中</span>` : `<button class="btn sub" onclick="wear('${id}')">着せる</button>`) + `</div>`;
+  }).join("") : `<p class="small">まだ服を持っていません。</p>`;
+  document.getElementById("gallery").innerHTML = S.gallery.length ? S.gallery.map(g=>
+    `<div><img class="photo" src="${g.img}"><p class="small">${g.spot} ／ 採点 <b style="color:#ffd76a">${g.score}点</b>（+${g.score}pt）</p></div>`).join("")
+    : `<p class="small">まだありません。</p>`;
+  if (window._markers) window._markers.forEach((mk,i)=> mk.setStyle(S.visited.includes(i) ? {color:"#2e7d4f", fillColor:"#39b36b"} : {color:"#39406e", fillColor:"#ffd76a"}));
+}
+function claimBonus(){ S.pt += 10; S.lastBonus = new Date().toDateString(); save(); }
+function addMove(){
+  const km = parseFloat(document.getElementById("moveKm").value);
+  if (!km || km <= 0) return;
+  const t = document.getElementById("moveType").value;
+  const gain = t === "train" ? Math.round(km * 2) : Math.round(km);
+  if (t === "train") S.trainKm += km; else S.carKm += km;
+  S.pt += gain;
+  document.getElementById("moveLog").textContent = `${t==="train"?"電車":"車"} ${km}km → +${gain}pt`;
+  document.getElementById("moveKm").value = "";
+  save();
+}
+function visit(i){ if (!S.visited.includes(i)) { S.visited.push(i); S.pt += 20; save(); } }
+function claim(id){ const m = MISSIONS.find(x=>x.id===id); if (!S.claimed.includes(id) && metric(m.metric) >= m.goal) { S.claimed.push(id); S.pt += m.reward; save(); } }
+function buy(id){ const it = ITEMS.find(i=>i.id===id); if (S.pt >= it.price && !S.owned.includes(id)) { S.pt -= it.price; S.owned.push(id); save(); } else if (S.pt < it.price) alert("ポイントが足りません"); }
+function wear(id){ S.wearing = id; save(); show("home"); }
+const THANKS = [
+  spot => `わあ、${spot}の写真ありがとう！ 一緒に行った気分になれたよ。今度は本当に二人で行きたいな。`,
+  spot => `${spot}、すごくきれい！ 写真を見てるだけでワクワクしちゃった。連れて行ってくれてありがとう！`,
+  spot => `投稿ありがとう！ ${spot}の景色、私も隣で見てみたかったなあ。記念写真、作っておいたよ！`,
+  spot => `${spot}の写真、届いたよ！ 私も一緒に入った記念写真を返信するね。また旅しよう！`
+];
+function composite(userImgSrc, charImgSrc, cb){
+  const u = new Image(), c = new Image();
+  let loaded = 0;
+  const done = () => {
+    if (++loaded < 2) return;
+    const W = 900, H = Math.round(900 * u.height / u.width) || 1200;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d");
+    ctx.drawImage(u, 0, 0, W, H);
+    const ch = H * 0.92, cw = ch * c.width / c.height;
+    const off = document.createElement("canvas"); off.width = cw; off.height = ch;
+    const octx = off.getContext("2d");
+    octx.drawImage(c, 0, 0, cw, ch);
+    const grad = octx.createLinearGradient(0, 0, cw * 0.35, 0);
+    grad.addColorStop(0, "rgba(0,0,0,0)"); grad.addColorStop(1, "rgba(0,0,0,1)");
+    octx.globalCompositeOperation = "destination-in";
+    octx.fillStyle = grad; octx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(off, W - cw, H - ch);
+    cb(cv.toDataURL("image/jpeg", 0.85));
+  };
+  u.onload = done; c.onload = done;
+  u.src = userImgSrc; c.src = charImgSrc;
+}
+function postPhoto(){
+  const f = document.getElementById("postFile").files[0];
+  if (!f) { alert("写真を選んでください"); return; }
+  const idx = parseInt(document.getElementById("postSpot").value);
+  const reader = new FileReader();
+  reader.onload = () => {
+    const score = 60 + Math.floor(Math.random() * 41);
+    const charImg = S.wearing ? ITEMS.find(i=>i.id===S.wearing).img : "hero.webp";
+    const thanks = THANKS[Math.floor(Math.random() * THANKS.length)](SPOTS[idx].name);
+    composite(reader.result, charImg, (merged) => {
+      S.pt += score; S.photoCount++;
+      if (!S.visited.includes(idx)) S.visited.push(idx);
+      S.gallery.unshift({img: merged, spot: SPOTS[idx].name, score});
+      save();
+      document.getElementById("postResult").innerHTML =
+        `<p style="margin-top:10px">採点結果：<span class="score">${score}点</span> → ${score}pt ゲット！</p>` +
+        `<div style="background:#12162f;border-radius:10px;padding:10px;margin-top:10px">💬 彼女からお礼が届きました<br>「${thanks}」</div>` +
+        `<img class="photo" src="${merged}"><p class="small">↑ 彼女が一緒に入った記念写真（長押し/右クリックで保存できます）</p>`;
+    });
+  };
+  reader.readAsDataURL(f);
+}
+function show(t){
+  ["home","map","post","shop"].forEach(x=>{
+    document.getElementById("tab-"+x).classList.toggle("on", x===t);
+    document.getElementById("nav-"+x).classList.toggle("on", x===t);
+  });
+  if (t === "map" && !window._map) {
+    window._map = L.map("map").setView([37.9, 140.2], 6);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution: "© OpenStreetMap"}).addTo(window._map);
+    window._markers = SPOTS.map((s,i)=> L.circleMarker([s.lat, s.lng], {radius: 8, color:"#39406e", fillColor:"#ffd76a", fillOpacity: .9})
+      .addTo(window._map).bindPopup(`<b>${s.name}</b><br>${s.area}・${s.type}`).on("click", ()=>{}));
+    render();
+  }
+  if (t === "map" && window._map) setTimeout(()=>window._map.invalidateSize(), 100);
+}
+render();
+</script>
+</body>
+</html>
