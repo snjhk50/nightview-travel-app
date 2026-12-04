@@ -80,13 +80,17 @@
   <div class="card"><h3>📍 スポット一覧</h3><div id="spotList"></div></div>
   <div class="card">
     <h3>💡 新スポットを提案する</h3>
-    <p class="small">地元の人しか知らない穴場も大歓迎。内容を精査して承認されると、新スポットとしてマップに追加され、<b style="color:#ffd76a">特別ポイント +300pt</b> が進呈されます。</p>
+    <p class="small">このアプリが集めたいのは、<b>グーグルのストリートビューでは見られない景色</b>。歩いて行くしかない場所、地元の人しか知らない場所を教えてください。内容を精査して承認されると新スポットとしてマップに追加され、<b style="color:#ffd76a">特別ポイント +300pt</b>、穴場の条件に当てはまるごとに <b style="color:#ffd76a">+100pt</b>（最大 +600pt）が進呈されます。</p>
     <input id="propName" placeholder="スポット名（例: ○○展望台）">
     <div class="row">
       <select id="propPref"></select>
       <select id="propType"><option value="夜景">夜景</option><option value="景観">景観</option></select>
     </div>
     <input id="propDesc" placeholder="おすすめポイント・地元情報（例: 駐車場あり、冬がきれい）">
+    <p class="small" style="margin-top:8px">当てはまるものにチェック（1つ +100pt）<br>
+    <label><input type="checkbox" id="propNoSV" style="width:auto"> ストリートビューに載っていない景色</label><br>
+    <label><input type="checkbox" id="propWalk" style="width:auto"> 歩いて行くしかない場所</label><br>
+    <label><input type="checkbox" id="propLocal" style="width:auto"> 地元の人しか知らない場所</label></p>
     <p style="margin-top:8px"><button class="btn" onclick="submitProposal()">提案を送る（審査へ）</button></p>
   </div>
   <div class="card"><h3>📝 提案の審査状況</h3><div id="propList"><p class="small">まだ提案がありません。</p></div></div>
@@ -245,13 +249,15 @@ function render(){
   }).join("");
   document.getElementById("spotList").innerHTML = ALL().map((s,i)=>{
     const done = S.visited.includes(i);
-    return `<div class="spot"><div><b>${s.name}</b>${s.custom ? ' <span class="tag">みんなの提案</span>' : ''}<br><span class="small">${s.area}・${s.type}</span></div>` +
+    const tags = (s.tags || []).map(t=>`<span class="tag">${t}</span>`).join(" ");
+    return `<div class="spot"><div><b>${s.name}</b>${s.custom ? ' <span class="tag">みんなの提案</span>' : ''} ${tags}<br><span class="small">${s.area}・${s.type}</span></div>` +
       (done ? `<span class="tag done">訪問済 ✓</span>` : `<button class="btn sub" onclick="visit(${i})">行った！ +20pt</button>`) + `</div>`;
   }).join("");
   document.getElementById("postSpot").innerHTML = ALL().map((s,i)=>`<option value="${i}">${s.name}</option>`).join("");
   document.getElementById("propList").innerHTML = S.proposals.length ? S.proposals.map((p,i)=>{
-    const st = p.status === "approved" ? `<span class="tag done">承認済み +300pt</span>` : p.status === "rejected" ? `<span class="tag">見送り</span>` : `<span class="tag">審査中</span>`;
-    return `<div class="spot"><div><b>${p.name}</b>（${p.pref}・${p.type}）<br><span class="small">${p.desc || ""}</span></div><div>${st}` +
+    const reward = 300 + 100 * ((p.flags || []).length);
+    const st = p.status === "approved" ? `<span class="tag done">承認済み +${reward}pt</span>` : p.status === "rejected" ? `<span class="tag">見送り</span>` : `<span class="tag">審査中（承認で +${reward}pt）</span>`;
+    return `<div class="spot"><div><b>${p.name}</b>（${p.pref}・${p.type}）<br><span class="small">${p.desc || ""}${(p.flags || []).length ? "<br>条件: " + p.flags.join(" / ") : ""}</span></div><div>${st}` +
       (p.status === "pending" ? `<br><button class="btn sub" style="margin-top:6px" onclick="approveProposal(${i})">審査：承認する</button> <button class="btn sub" style="margin-top:6px" onclick="rejectProposal(${i})">見送る</button>` : "") + `</div></div>`;
   }).join("") : `<p class="small">まだ提案がありません。</p>`;
   if (window._map && window._markers && window._markers.length !== ALL().length) {
@@ -360,11 +366,16 @@ function submitProposal(){
   const type = document.getElementById("propType").value;
   const desc = document.getElementById("propDesc").value.trim();
   if (!name) { alert("スポット名を入れてください"); return; }
-  S.proposals.unshift({name, pref, type, desc, status: "pending"});
+  const flags = [];
+  if (document.getElementById("propNoSV").checked) flags.push("ストリートビューなし");
+  if (document.getElementById("propWalk").checked) flags.push("徒歩のみ");
+  if (document.getElementById("propLocal").checked) flags.push("地元の穴場");
+  S.proposals.unshift({name, pref, type, desc, flags, status: "pending"});
   document.getElementById("propName").value = "";
   document.getElementById("propDesc").value = "";
+  ["propNoSV","propWalk","propLocal"].forEach(id => document.getElementById(id).checked = false);
   save();
-  alert("提案を受け付けました。審査のうえ、承認されると +300pt です。");
+  alert(`提案を受け付けました。審査のうえ、承認されると +${300 + 100 * flags.length}pt です。`);
 }
 function approveProposal(i){
   const p = S.proposals[i];
@@ -372,10 +383,11 @@ function approveProposal(i){
   p.status = "approved";
   const base = PREF[p.pref] || [37.75, 140.47];
   const jitter = () => (Math.random() - 0.5) * 0.15;
-  S.customSpots.push({name: p.name, area: p.pref, lat: base[0] + jitter(), lng: base[1] + jitter(), type: p.type, custom: true});
-  S.pt += 300;
+  S.customSpots.push({name: p.name, area: p.pref, lat: base[0] + jitter(), lng: base[1] + jitter(), type: p.type, custom: true, tags: p.flags || []});
+  const reward = 300 + 100 * ((p.flags || []).length);
+  S.pt += reward;
   save();
-  alert(`「${p.name}」が承認され、新スポットに追加されました！ 特別ポイント +300pt`);
+  alert(`「${p.name}」が承認され、新スポットに追加されました！ 特別ポイント +${reward}pt`);
 }
 function rejectProposal(i){
   const p = S.proposals[i];
