@@ -62,7 +62,7 @@
   </div>
   <div class="card">
     <h3>🚃 移動でポイント</h3>
-    <p class="small">移動ポイントは、<b>写真を投稿するときだけ</b>入力できます。出発点と撮影点（スポット）を登録してもらい、その間の直線距離と比べておかしくないか検証してからポイントが付きます（電車 1km = 2pt、車 1km = 1pt、<b>徒歩 1km = 5pt</b>）。このアプリのテーマ「歩いて行くしかない場所」なので、徒歩は一番レートが高くなっています。最寄りの駅や駐車場からスポットまでの徒歩区間を入力してください。</p>
+    <p class="small">移動ポイントは、<b>写真を投稿するときだけ</b>入力できます。出発点と撮影点（スポット）を登録してもらい、その間の直線距離と比べておかしくないか検証してからポイントが付きます（電車・バス 1km = 2pt、車 1km = 1pt、<b>徒歩・自転車 1km = 5pt</b>）。出発点は地図でピンを立てる指定もできます。乗り物は組み合わせOKで、区間ごとに分けて入力できます。このアプリのテーマ「歩いて行くしかない場所」なので、徒歩は一番レートが高くなっています。</p>
   </div>
   <div class="card">
     <h3>🎯 ミッション</h3>
@@ -99,11 +99,16 @@
     <label class="small">撮影点（撮影したスポット）</label>
     <select id="postSpot"></select>
     <label class="small">出発点</label>
-    <select id="postFrom"></select>
+    <select id="postFrom" onchange="clearFromPin()"></select>
     <div class="row">
-      <select id="postMoveType"><option value="train">電車（1km = 2pt）</option><option value="car">車（1km = 1pt）</option><option value="walk">徒歩（1km = 5pt）</option></select>
-      <input id="postKm" type="number" min="0" placeholder="移動距離 km（任意）">
+      <button class="btn sub" type="button" onclick="toggleFromMap()">🗺 地図で指定</button>
+      <button class="btn sub" type="button" onclick="useHere()">📍 現在地を使う</button>
     </div>
+    <p class="small" id="fromInfo"></p>
+    <div id="fromMapWrap" style="display:none"><div id="fromMap" style="height:40vh;border-radius:12px;margin:6px 0"></div><p class="small">地図をタップすると出発点のピンが立ちます。</p></div>
+    <label class="small">移動の内訳（乗り物の組み合わせOK・任意）</label>
+    <div id="legs"></div>
+    <p style="margin-top:4px"><button class="btn sub" type="button" onclick="addLeg()">＋ 区間を追加</button></p>
     <input type="file" id="postFile" accept="image/*">
     <p style="margin-top:8px"><button class="btn" onclick="postPhoto()">投稿して採点を受ける</button></p>
     <div id="postResult"></div>
@@ -327,27 +332,60 @@ function composite(userImgSrc, charImgSrc, cb){
   u.onload = done; c.onload = done;
   u.src = userImgSrc; c.src = charImgSrc;
 }
+function legRow(){
+  const div = document.createElement("div");
+  div.className = "row legRow";
+  div.innerHTML = `<select class="legType"><option value="train">電車・バス（1km = 2pt）</option><option value="car">車（1km = 1pt）</option><option value="walk">徒歩・自転車（1km = 5pt）</option></select><input class="legKm" type="number" min="0" placeholder="距離 km">`;
+  return div;
+}
+function addLeg(){ const legs = document.getElementById("legs"); if (legs.children.length < 4) legs.appendChild(legRow()); }
+function clearFromPin(){ window._fromCoords = null; document.getElementById("fromInfo").textContent = ""; }
+function setFrom(lat, lng, label){
+  window._fromCoords = [lat, lng];
+  document.getElementById("fromInfo").textContent = `出発点: ${label}（${lat.toFixed(4)}, ${lng.toFixed(4)}）`;
+  if (window._fromMap) {
+    if (!window._fromMarker) window._fromMarker = L.marker([lat, lng]).addTo(window._fromMap);
+    else window._fromMarker.setLatLng([lat, lng]);
+  }
+}
+function toggleFromMap(){
+  const w = document.getElementById("fromMapWrap");
+  const showIt = w.style.display === "none";
+  w.style.display = showIt ? "block" : "none";
+  if (showIt && !window._fromMap) {
+    window._fromMap = L.map("fromMap").setView([37.75, 140.47], 9);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution: "© OpenStreetMap"}).addTo(window._fromMap);
+    window._fromMap.on("click", e => setFrom(e.latlng.lat, e.latlng.lng, "地図で指定"));
+  }
+  if (showIt) setTimeout(()=>window._fromMap.invalidateSize(), 100);
+}
+function useHere(){
+  if (!navigator.geolocation) { alert("この端末では現在地が使えません"); return; }
+  navigator.geolocation.getCurrentPosition(
+    p => setFrom(p.coords.latitude, p.coords.longitude, "現在地"),
+    () => alert("現在地を取得できませんでした"));
+}
 function postPhoto(){
   const f = document.getElementById("postFile").files[0];
   if (!f) { alert("写真を選んでください"); return; }
   const idx = parseInt(document.getElementById("postSpot").value);
   const spot = ALL()[idx];
-  const km = parseFloat(document.getElementById("postKm").value);
-  const moveType = document.getElementById("postMoveType").value;
+  const legs = [...document.querySelectorAll(".legRow")]
+    .map(r => ({t: r.querySelector(".legType").value, km: parseFloat(r.querySelector(".legKm").value) || 0}))
+    .filter(l => l.km > 0);
   let travelGain = 0, travelMsg = "";
-  if (km && km > 0) {
-    const from = document.getElementById("postFrom").value.split(",").map(Number);
+  if (legs.length) {
+    const totalKm = legs.reduce((a,l)=>a+l.km, 0);
+    const from = window._fromCoords || document.getElementById("postFrom").value.split(",").map(Number);
     const d = haversine(from[0], from[1], spot.lat, spot.lng);
-    const isWalk = moveType === "walk";
-    const min = d * (isWalk ? 0.7 : 0.8), max = isWalk ? d * 2 + 3 : d * 3 + 10;
-    if (km < min || km > max) {
-      alert(`移動距離がおかしいようです。\n出発点 → ${spot.name} の直線距離は約 ${d.toFixed(1)}km です。\n入力できるのは約 ${min.toFixed(1)}〜${max.toFixed(1)}km の範囲です。出発点と距離を確認してください。`);
+    const min = d * 0.7, max = d * 3 + 10;
+    if (totalKm < min || totalKm > max) {
+      alert(`移動距離がおかしいようです。\n出発点 → ${spot.name} の直線距離は約 ${d.toFixed(1)}km です。\n入力できる合計は約 ${min.toFixed(1)}〜${max.toFixed(1)}km の範囲です。出発点と距離を確認してください。`);
       return;
     }
-    const rate = moveType === "train" ? 2 : moveType === "walk" ? 5 : 1;
-    travelGain = Math.round(km * rate);
-    const label = moveType === "train" ? "電車" : moveType === "walk" ? "徒歩" : "車";
-    travelMsg = `<p style="margin-top:6px">移動ポイント：${label} ${km}km（直線距離 約${d.toFixed(1)}km で検証OK）→ <b style="color:#ffd76a">+${travelGain}pt</b></p>`;
+    const rate = {train:2, car:1, walk:5}, label = {train:"電車・バス", car:"車", walk:"徒歩・自転車"};
+    travelGain = legs.reduce((a,l)=>a + Math.round(l.km * rate[l.t]), 0);
+    travelMsg = `<p style="margin-top:6px">移動ポイント：${legs.map(l=>`${label[l.t]} ${l.km}km`).join(" ＋ ")}（合計 ${totalKm}km、直線距離 約${d.toFixed(1)}km で検証OK）→ <b style="color:#ffd76a">+${travelGain}pt</b></p>`;
   }
   const reader = new FileReader();
   reader.onload = () => {
@@ -356,7 +394,7 @@ function postPhoto(){
     const thanks = THANKS[Math.floor(Math.random() * THANKS.length)](spot.name);
     composite(reader.result, charImg, (merged) => {
       S.pt += score + travelGain; S.photoCount++;
-      if (travelGain > 0) { if (moveType === "train") S.trainKm += km; else if (moveType === "walk") S.walkKm += km; else S.carKm += km; }
+      if (travelGain > 0) legs.forEach(l => { if (l.t === "train") S.trainKm += l.km; else if (l.t === "walk") S.walkKm += l.km; else S.carKm += l.km; });
       if (!S.visited.includes(idx)) S.visited.push(idx);
       S.gallery.unshift({img: merged, spot: spot.name, score});
       save();
@@ -418,6 +456,7 @@ function rejectProposal(i){
   save();
 }
 document.getElementById("propPref").innerHTML = Object.keys(PREF).map(k=>`<option value="${k}">${k}</option>`).join("");
+document.getElementById("legs").appendChild(legRow());
 render();
 </script>
 </body>
