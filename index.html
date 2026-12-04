@@ -62,12 +62,7 @@
   </div>
   <div class="card">
     <h3>🚃 移動でポイント</h3>
-    <div class="row">
-      <select id="moveType"><option value="train">電車（1km = 2pt）</option><option value="car">車（1km = 1pt）</option></select>
-      <input id="moveKm" type="number" min="1" placeholder="距離 km">
-    </div>
-    <p style="margin-top:8px"><button class="btn" onclick="addMove()">移動を記録する</button></p>
-    <p class="small" id="moveLog"></p>
+    <p class="small">移動ポイントは、<b>写真を投稿するときだけ</b>入力できます。出発点と撮影点（スポット）を登録してもらい、その間の直線距離と比べておかしくないか検証してからポイントが付きます（電車 1km = 2pt、車 1km = 1pt、<b>徒歩 1km = 5pt</b>）。このアプリのテーマ「歩いて行くしかない場所」なので、徒歩は一番レートが高くなっています。最寄りの駅や駐車場からスポットまでの徒歩区間を入力してください。</p>
   </div>
   <div class="card">
     <h3>🎯 ミッション</h3>
@@ -100,8 +95,15 @@
 <section id="tab-post">
   <div class="card">
     <h3>📷 写真を投稿して採点</h3>
-    <p class="small">実際に行ったスポットの写真を投稿すると、採点されてポイントがもらえます。</p>
+    <p class="small">実際に行ったスポットの写真を投稿すると、採点されてポイントがもらえます。移動ポイントもここで一緒に入力します（出発点と撮影点で距離を検証します）。</p>
+    <label class="small">撮影点（撮影したスポット）</label>
     <select id="postSpot"></select>
+    <label class="small">出発点</label>
+    <select id="postFrom"></select>
+    <div class="row">
+      <select id="postMoveType"><option value="train">電車（1km = 2pt）</option><option value="car">車（1km = 1pt）</option><option value="walk">徒歩（1km = 5pt）</option></select>
+      <input id="postKm" type="number" min="0" placeholder="移動距離 km（任意）">
+    </div>
     <input type="file" id="postFile" accept="image/*">
     <p style="margin-top:8px"><button class="btn" onclick="postPhoto()">投稿して採点を受ける</button></p>
     <div id="postResult"></div>
@@ -223,17 +225,19 @@ const MISSIONS = [
   {id:"m2", name:"写真を5枚投稿する", goal:5, reward:80, metric:"photos"},
   {id:"m3", name:"電車で合計100km移動する", goal:100, reward:50, metric:"trainKm"},
   {id:"m4", name:"車で合計200km移動する", goal:200, reward:50, metric:"carKm"},
-  {id:"m5", name:"スポットに10か所行く", goal:10, reward:300, metric:"visited"}
+  {id:"m5", name:"スポットに10か所行く", goal:10, reward:300, metric:"visited"},
+  {id:"m6", name:"徒歩で合計10km歩く", goal:10, reward:80, metric:"walkKm"}
 ];
 let S = JSON.parse(localStorage.getItem("nt_state") || "null") || {
-  pt: 0, visited: [], photoCount: 0, trainKm: 0, carKm: 0,
+  pt: 0, visited: [], photoCount: 0, trainKm: 0, carKm: 0, walkKm: 0,
   owned: [], wearing: null, claimed: [], lastBonus: "", gallery: [],
   customSpots: [], proposals: []
 };
 S.customSpots = S.customSpots || [];
 S.proposals = S.proposals || [];
+S.walkKm = S.walkKm || 0;
 function save(){ localStorage.setItem("nt_state", JSON.stringify(S)); render(); }
-function metric(m){ return m==="visited" ? S.visited.length : m==="photos" ? S.photoCount : m==="trainKm" ? S.trainKm : S.carKm; }
+function metric(m){ return m==="visited" ? S.visited.length : m==="photos" ? S.photoCount : m==="trainKm" ? S.trainKm : m==="walkKm" ? S.walkKm : S.carKm; }
 function render(){
   document.getElementById("pt").textContent = S.pt;
   document.getElementById("visited").textContent = S.visited.length;
@@ -255,6 +259,9 @@ function render(){
       (done ? `<span class="tag done">訪問済 ✓</span>` : `<button class="btn sub" onclick="visit(${i})">行った！ +20pt</button>`) + `</div>`;
   }).join("");
   document.getElementById("postSpot").innerHTML = ALL().map((s,i)=>`<option value="${i}">${s.name}</option>`).join("");
+  document.getElementById("postFrom").innerHTML =
+    ALL().map(s=>`<option value="${s.lat},${s.lng}">${s.name}</option>`).join("") +
+    Object.keys(PREF).map(k=>`<option value="${PREF[k][0]},${PREF[k][1]}">${k}（県庁所在地）</option>`).join("");
   document.getElementById("propList").innerHTML = S.proposals.length ? S.proposals.map((p,i)=>{
     const reward = 300 + 100 * ((p.flags || []).length);
     const st = p.status === "approved" ? `<span class="tag done">承認済み +${reward}pt</span>` : p.status === "rejected" ? `<span class="tag">見送り</span>` : `<span class="tag">審査中（承認で +${reward}pt）</span>`;
@@ -281,16 +288,11 @@ function render(){
   if (window._markers) window._markers.forEach((mk,i)=> mk.setStyle(S.visited.includes(i) ? {color:"#2e7d4f", fillColor:"#39b36b"} : {color:"#39406e", fillColor:"#ffd76a"}));
 }
 function claimBonus(){ S.pt += 10; S.lastBonus = new Date().toDateString(); save(); }
-function addMove(){
-  const km = parseFloat(document.getElementById("moveKm").value);
-  if (!km || km <= 0) return;
-  const t = document.getElementById("moveType").value;
-  const gain = t === "train" ? Math.round(km * 2) : Math.round(km);
-  if (t === "train") S.trainKm += km; else S.carKm += km;
-  S.pt += gain;
-  document.getElementById("moveLog").textContent = `${t==="train"?"電車":"車"} ${km}km → +${gain}pt`;
-  document.getElementById("moveKm").value = "";
-  save();
+function haversine(a, b, c, d){
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (c - a) * rad, dLng = (d - b) * rad;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a*rad) * Math.cos(c*rad) * Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
 }
 function visit(i){ if (!S.visited.includes(i)) { S.visited.push(i); S.pt += 20; save(); } }
 function claim(id){ const m = MISSIONS.find(x=>x.id===id); if (!S.claimed.includes(id) && metric(m.metric) >= m.goal) { S.claimed.push(id); S.pt += m.reward; save(); } }
@@ -329,18 +331,37 @@ function postPhoto(){
   const f = document.getElementById("postFile").files[0];
   if (!f) { alert("写真を選んでください"); return; }
   const idx = parseInt(document.getElementById("postSpot").value);
+  const spot = ALL()[idx];
+  const km = parseFloat(document.getElementById("postKm").value);
+  const moveType = document.getElementById("postMoveType").value;
+  let travelGain = 0, travelMsg = "";
+  if (km && km > 0) {
+    const from = document.getElementById("postFrom").value.split(",").map(Number);
+    const d = haversine(from[0], from[1], spot.lat, spot.lng);
+    const isWalk = moveType === "walk";
+    const min = d * (isWalk ? 0.7 : 0.8), max = isWalk ? d * 2 + 3 : d * 3 + 10;
+    if (km < min || km > max) {
+      alert(`移動距離がおかしいようです。\n出発点 → ${spot.name} の直線距離は約 ${d.toFixed(1)}km です。\n入力できるのは約 ${min.toFixed(1)}〜${max.toFixed(1)}km の範囲です。出発点と距離を確認してください。`);
+      return;
+    }
+    const rate = moveType === "train" ? 2 : moveType === "walk" ? 5 : 1;
+    travelGain = Math.round(km * rate);
+    const label = moveType === "train" ? "電車" : moveType === "walk" ? "徒歩" : "車";
+    travelMsg = `<p style="margin-top:6px">移動ポイント：${label} ${km}km（直線距離 約${d.toFixed(1)}km で検証OK）→ <b style="color:#ffd76a">+${travelGain}pt</b></p>`;
+  }
   const reader = new FileReader();
   reader.onload = () => {
     const score = 60 + Math.floor(Math.random() * 41);
     const charImg = S.wearing ? ITEMS.find(i=>i.id===S.wearing).img : "hero.webp";
-    const thanks = THANKS[Math.floor(Math.random() * THANKS.length)](ALL()[idx].name);
+    const thanks = THANKS[Math.floor(Math.random() * THANKS.length)](spot.name);
     composite(reader.result, charImg, (merged) => {
-      S.pt += score; S.photoCount++;
+      S.pt += score + travelGain; S.photoCount++;
+      if (travelGain > 0) { if (moveType === "train") S.trainKm += km; else if (moveType === "walk") S.walkKm += km; else S.carKm += km; }
       if (!S.visited.includes(idx)) S.visited.push(idx);
-      S.gallery.unshift({img: merged, spot: ALL()[idx].name, score});
+      S.gallery.unshift({img: merged, spot: spot.name, score});
       save();
       document.getElementById("postResult").innerHTML =
-        `<p style="margin-top:10px">採点結果：<span class="score">${score}点</span> → ${score}pt ゲット！</p>` +
+        `<p style="margin-top:10px">採点結果：<span class="score">${score}点</span> → ${score}pt ゲット！</p>` + travelMsg +
         `<div style="background:#12162f;border-radius:10px;padding:10px;margin-top:10px">💬 彼女からお礼が届きました<br>「${thanks}」</div>` +
         `<img class="photo" src="${merged}"><p class="small">↑ 彼女が一緒に入った記念写真（長押し/右クリックで保存できます）</p>`;
     });
